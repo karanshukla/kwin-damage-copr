@@ -60,6 +60,9 @@ the `.patch`. `compile.yml` builds the whole package on that PR. Review it and m
 - **COPR token:** the `COPR_CONFIG` secret in the `copr` environment (main only) is the contents
   of `~/.config/copr` from <https://copr.fedorainfracloud.org/api/>. It expires after 180 days:
   `gh secret set COPR_CONFIG --env copr -R karanshukla/kwin-damage-copr`.
+- **Guard fails at startup:** GitHub blocks `pull_request_target` on public repos unless an
+  Actions policy allows it. The repo policy "Allow pull_request_target for guard.yml"
+  (Settings → Actions → Policies) does that; keep it if you rename or move `guard.yml`.
 - **Upstream merge:** once KWin ships the change (MR !3548), stop the schedule and point users
   back at stock kwin.
 

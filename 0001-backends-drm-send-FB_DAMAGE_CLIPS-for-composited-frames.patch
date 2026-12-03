@@ -1,4 +1,4 @@
-From dbc09a32f51793b4e3e42f3d2a1547aef1af4ee2 Mon Sep 17 00:00:00 2001
+From 316ab4ea359abb703639e4ef994155c5eae9f9b2 Mon Sep 17 00:00:00 2001
 From: Karan Shukla <local@invalid>
 Date: Fri, 9 Oct 2026 12:20:20 -0400
 Subject: [PATCH] backends/drm: send FB_DAMAGE_CLIPS for composited frames
@@ -22,10 +22,10 @@ thread unions it when it merges commits so a skipped frame is not lost.
  7 files changed, 130 insertions(+), 1 deletion(-)
 
 diff --git a/src/backends/drm/drm_commit.cpp b/src/backends/drm/drm_commit.cpp
-index f3df10a..f9a63a7 100644
+index 9bae7bb..e17de76 100644
 --- a/src/backends/drm/drm_commit.cpp
 +++ b/src/backends/drm/drm_commit.cpp
-@@ -139,6 +139,49 @@ void DrmAtomicCommit::addBuffer(DrmPlane *plane, const std::shared_ptr<DrmFrameb
+@@ -140,6 +140,49 @@ void DrmAtomicCommit::addBuffer(DrmPlane *plane, const std::shared_ptr<DrmFrameb
      }
  }
  
@@ -75,7 +75,7 @@ index f3df10a..f9a63a7 100644
  void DrmAtomicCommit::setVrr(DrmCrtc *crtc, bool vrr)
  {
      addProperty(crtc->vrrEnabled, vrr ? 1 : 0);
-@@ -184,6 +227,7 @@ std::expected<void, OutputError> DrmAtomicCommit::commitModeset()
+@@ -185,6 +228,7 @@ std::expected<void, OutputError> DrmAtomicCommit::commitModeset()
  
  std::expected<void, OutputError> DrmAtomicCommit::doCommit(uint32_t flags)
  {
@@ -83,7 +83,7 @@ index f3df10a..f9a63a7 100644
      std::vector<uint32_t> objects;
      std::vector<uint32_t> propertyCounts;
      std::vector<uint32_t> propertyIds;
-@@ -286,6 +330,22 @@ void DrmAtomicCommit::merge(DrmAtomicCommit *onTop)
+@@ -287,6 +331,22 @@ void DrmAtomicCommit::merge(DrmAtomicCommit *onTop)
          }
      }
      for (const auto &[plane, buffer] : onTop->m_buffers) {
@@ -147,7 +147,7 @@ index 9c5abd8..6c09f2e 100644
      std::unordered_set<DrmPlane *> m_planes;
      std::optional<bool> m_vrr;
 diff --git a/src/backends/drm/drm_egl_layer.cpp b/src/backends/drm/drm_egl_layer.cpp
-index 2bdaea1..b9ecda5 100644
+index f7c02b7..2984149 100644
 --- a/src/backends/drm/drm_egl_layer.cpp
 +++ b/src/backends/drm/drm_egl_layer.cpp
 @@ -71,7 +71,15 @@ std::optional<OutputLayerBeginFrameInfo> EglGbmLayer::beginFrame(OutputFrame *fr
@@ -167,8 +167,8 @@ index 2bdaea1..b9ecda5 100644
  }
  
  bool EglGbmLayer::preparePresentationTest()
-@@ -149,6 +157,9 @@ bool EglGbmLayer::importScanoutBuffer(GraphicsBuffer *buffer, const std::shared_
-     m_scanoutBuffer = gpu()->importBuffer(buffer, FileDescriptor{});
+@@ -140,6 +148,9 @@ bool EglGbmLayer::importScanoutBuffer(GraphicsBuffer *buffer, FileDescriptor &&s
+     m_scanoutBuffer = gpu()->importBuffer(buffer, std::move(syncFd));
      if (m_scanoutBuffer) {
          m_surface.forgetDamage(); // TODO: Use absolute frame sequence numbers for indexing the DamageJournal. It's more flexible and less error-prone
 +        // nothing is known about how the client buffer differs from the previous one
@@ -178,7 +178,7 @@ index 2bdaea1..b9ecda5 100644
      return m_scanoutBuffer != nullptr;
  }
 diff --git a/src/backends/drm/drm_egl_layer.h b/src/backends/drm/drm_egl_layer.h
-index f8d544d..6bcadfc 100644
+index 74238da..4f35bc9 100644
 --- a/src/backends/drm/drm_egl_layer.h
 +++ b/src/backends/drm/drm_egl_layer.h
 @@ -41,6 +41,8 @@ private:
@@ -299,4 +299,5 @@ index 3a69f8d..e6a66ef 100644
      } else {
          return setCursorLegacy(drmLayer);
 -- 
-2.56.0
+2.53.0
+

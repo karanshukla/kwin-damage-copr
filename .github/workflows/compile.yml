@@ -6,7 +6,7 @@ name: Compile
 
 on:
   pull_request:
-    paths: ["0001-*.patch", "TAG", "make-srpm.sh", "stable-version.sh", ".github/workflows/compile.yml"]
+    paths: ["[0-9][0-9][0-9][0-9]-*.patch", "TAG", "make-srpm.sh", "stable-version.sh", ".github/workflows/compile.yml"]
   workflow_dispatch:
 
 permissions:

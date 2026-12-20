@@ -214,19 +214,19 @@ svg .line { stroke: var(--border); stroke-width: 1.5; }
 <h2>What KWin does today</h2>
 <p>KWin sets <code>FB_DAMAGE_CLIPS</code> to <code>0</code>, meaning "no clips", on every plane in every commit. That's deliberate: a previous program holding the display could have left a stale damage list behind, and the kernel doesn't reset it, so clearing it is the safe thing to do. But it means that every commit that includes the main plane is full height, however little changed.</p>
 <p>So on a PSR2 or Panel Replay panel, KWin gets selective update in name only. The panel still self-refreshes on a completely static screen, but as soon as anything moves, such as a blinking cursor, a ticking clock, or a progress bar, the whole frame is fetched from memory and sent down the link again.</p>
-<p>The upstream change that would fix this is <a href="https://invent.kde.org/plasma/kwin/-/merge_requests/3548">KWin merge request !3548</a>, "backends/drm: add support for FB_DAMAGE_CLIPS", which names PSR2 power as its motivation. It's open and targeted at Plasma 6.9.</p>
+<p>The upstream change that would fix this is <a href="https://invent.kde.org/plasma/kwin/-/merge_requests/10663">KWin merge request !10663</a>, "backends/drm: send FB_DAMAGE_CLIPS for rendered frames". It follows <a href="https://invent.kde.org/plasma/kwin/-/merge_requests/3548">!3548</a>, the first attempt, which named PSR2 power as its motivation, and fixes the problems found there. A scene fix split out of it, <a href="https://invent.kde.org/plasma/kwin/-/merge_requests/10700">!10700</a>, stops an effect on one output from making every other output page-flip. Both are open against KWin master.</p>
 
-<h2>What the patch does</h2>
-<p>The patch in this repo is a smaller port of the same idea, written against the KWin that Fedora ships:</p>
+<h2>What the patches do</h2>
+<p>This repo carries both merge requests, backported to the KWin that Fedora ships:</p>
 <ul>
-  <li>After KWin composites a frame, it records the region it actually redrew and sends it as <code>FB_DAMAGE_CLIPS</code> on the next commit.</li>
-  <li>Damage from a frame that was drawn but never sent is kept and added to the next one, and when KWin merges two pending commits it merges their damage too. Otherwise the panel could miss an update.</li>
-  <li>Anywhere it can't be sure, it keeps the old behaviour and sends <code>0</code>: direct scanout (a fullscreen game or video handed straight to the display), the first frame after it, cursor and software layers, and scaled, rotated or offset planes.</li>
+  <li>After KWin composites a frame, it records the region it redrew together with the buffer it drew on top of.</li>
+  <li>When the commit is actually submitted, that damage is sent as <code>FB_DAMAGE_CLIPS</code> only if the buffer it was measured against is still the one the kernel holds for the plane. If KWin merged two pending commits, the damage is united only when the second was drawn on top of the first.</li>
+  <li>Anywhere it can't be sure, it keeps the old behaviour and sends <code>0</code>: direct scanout (a fullscreen game or video handed straight to the display), a frame drawn after a lost or dropped one, test commits, modesets and async flips.</li>
 </ul>
-<p>It touches seven files under <code>src/backends/drm/</code>, about 130 added lines.</p>
+<p><a href="https://invent.kde.org/plasma/kwin/-/merge_requests/10700">!10700</a> applies to Fedora's KWin 6.8 unchanged. <a href="https://invent.kde.org/plasma/kwin/-/merge_requests/10663">KWin merge request !10663</a> needed a backport, because KWin master has since restructured the DRM layers.</p>
 
 <h2>What it changes in practice</h2>
-<p>Measured on an Intel Panther Lake–family laptop (Xe3 display, 2560×1600 eDP panel running Panel Replay with selective update) with this patch on Fedora's KWin 6.8. "Partial" is the share of commits the kernel sent as a selective update instead of a full frame; "area" is the average share of the screen each update covered.</p>
+<p>Measured on an Intel Panther Lake–family laptop (Xe3 display, 2560×1600 eDP panel running Panel Replay with selective update) on Fedora's KWin 6.8, with the earlier patch based on !3548 that this repo shipped before !10663. It sends clips in the same cases, but the numbers haven't been re-measured with !10663 yet. "Partial" is the share of commits the kernel sent as a selective update instead of a full frame; "area" is the average share of the screen each update covered.</p>
 
 <div class="table-wrap">
 <table>
@@ -246,16 +246,16 @@ svg .line { stroke: var(--border); stroke-width: 1.5; }
 <p class="note">The battery saving itself hasn't been measured against stock KWin on the same setup yet, so this page doesn't put a number on it. What's measured is that the display hardware now fetches and sends a fraction of the screen instead of all of it. That's the work PSR2 and Panel Replay exist to avoid.</p>
 
 <h2>Who this helps</h2>
-<p>Laptops whose built-in panel supports PSR2 or Panel Replay with selective update, on a driver that reads <code>FB_DAMAGE_CLIPS</code>. The patch has only been tested on Intel's <code>xe</code> driver. On anything else it should change nothing: drivers that ignore the property keep doing full updates, as they do today.</p>
+<p>Laptops whose built-in panel supports PSR2 or Panel Replay with selective update, on a driver that reads <code>FB_DAMAGE_CLIPS</code>. Drivers that copy or encode the framebuffer use the clips too: USB display adapters (<code>udl</code>, <code>gud</code>, DisplayLink), <code>simpledrm</code>'s format conversion, and virtual GPUs such as <code>virtio-gpu</code> and <code>vmwgfx</code>. The earlier patch was tested on Intel's <code>xe</code> driver; !10663's author tested it on 6.8.4 with DisplayLink docks. Drivers that ignore the property keep doing full updates, as they do today.</p>
 
 <h2>Installing it on Fedora</h2>
-<p>The <a href="https://github.com/karanshukla/kwin-damage-copr">repository</a> rebuilds Fedora's own kwin with this one patch, in <a href="https://copr.fedorainfracloud.org/coprs/karanshukla/kwin-damage-copr/">COPR</a>, whenever Fedora's stable kwin changes.</p>
+<p>The <a href="https://github.com/karanshukla/kwin-damage-copr">repository</a> rebuilds Fedora's own kwin with these patches, in <a href="https://copr.fedorainfracloud.org/coprs/karanshukla/kwin-damage-copr/">COPR</a>, whenever Fedora's stable kwin changes.</p>
 <pre><code>sudo dnf copr enable karanshukla/kwin-damage-copr
 sudo dnf upgrade kwin kwin-common kwin-libs</code></pre>
 <p>Then log out and back in. To check whether your hardware is using selective update, look at <code>/sys/kernel/debug/dri/0/i915_edp_psr_status</code> as root. It should say <code>PSR2</code> or <code>Panel Replay Selective Update</code>, with selective fetch enabled. To go back to stock: <code>sudo dnf copr remove karanshukla/kwin-damage-copr &amp;&amp; sudo dnf distro-sync kwin kwin-common kwin-libs</code>.</p>
 
 <footer>
-  This is a stopgap until KWin ships damage clips itself. The patch and build scripts are GPL-2.0-or-later, like KWin. Source, build process and security notes: <a href="https://github.com/karanshukla/kwin-damage-copr">github.com/karanshukla/kwin-damage-copr</a>.
+  This is a stopgap until KWin ships damage clips itself. The patches and build scripts are GPL-2.0-or-later, like KWin. Source, build process and security notes: <a href="https://github.com/karanshukla/kwin-damage-copr">github.com/karanshukla/kwin-damage-copr</a>.
 </footer>
 
 </main>

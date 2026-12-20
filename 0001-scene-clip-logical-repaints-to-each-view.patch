@@ -1,0 +1,53 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Mike Lothian <mike@fireburn.co.uk>
+Date: Tue, 15 Dec 2026 14:54:25 +0000
+Subject: [PATCH 1/2] scene: clip logical repaints to each view
+
+Scene::addLogicalRepaint() mapped the region into every view's device
+coordinates without clipping it, so an effect repainting one output
+scheduled a frame on every other output, with damage lying entirely off
+those outputs. Hovering a floating panel on one screen made the sliding
+and fading popup effects page-flip every other screen for the whole
+animation. Item repaints already clip to the view's device rect; do the
+same here.
+
+An offscreen scene view, such as the zoom effect's, can show content from
+beyond its own output and has no layer to repaint, so damage that lands
+in it schedules a frame on the output presenting it instead.
+
+Signed-off-by: Mike Lothian <mike@fireburn.co.uk>
+---
+ src/scene/scene.cpp | 19 +++++++++++++++++--
+ 1 file changed, 17 insertions(+), 2 deletions(-)
+
+diff --git a/src/scene/scene.cpp b/src/scene/scene.cpp
+index f3aedbf196..9224c04ff5 100644
+--- a/src/scene/scene.cpp
++++ b/src/scene/scene.cpp
+@@ -714,9 +714,24 @@ void Scene::addLogicalRepaint(const Region &logicalRegion)
+ 
+ void Scene::addLogicalRepaint(RenderView *view, const Region &logicalRegion)
+ {
+-    Region dirtyRegion = view->mapToDeviceCoordinatesAligned(logicalRegion);
+-    if (!dirtyRegion.isEmpty()) {
++    const Region dirtyRegion = view->mapToDeviceCoordinatesAligned(logicalRegion) & view->deviceRect();
++    if (dirtyRegion.isEmpty()) {
++        return;
++    }
++    if (view->layer()) {
+         view->addDeviceRepaint(dirtyRegion);
++        return;
++    }
++    // An offscreen scene view, such as the zoom effect's, can show content from beyond its output
++    // and has no layer of its own, so the scene views presenting that output have to be asked for
++    // the frame. Other layerless views, like a screencast's cursor view, don't present anything.
++    if (!qobject_cast<SceneView *>(view)) {
++        return;
++    }
++    for (SceneView *other : std::as_const(m_sceneViews)) {
++        if (other->layer() && other->logicalOutput() == view->logicalOutput()) {
++            other->scheduleRepaint(nullptr);
++        }
+     }
+ }
+ 

@@ -15,7 +15,7 @@ on:
         default: false
   push:
     branches: [main]
-    paths: ["0001-*.patch", "TAG", "make-srpm.sh", "stable-version.sh", ".github/workflows/copr.yml"]
+    paths: ["[0-9][0-9][0-9][0-9]-*.patch", "TAG", "make-srpm.sh", "stable-version.sh", ".github/workflows/copr.yml"]
 
 permissions:
   contents: read

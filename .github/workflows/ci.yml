@@ -9,7 +9,7 @@ permissions:
   contents: read
 
 jobs:
-  # The real path short of COPR: verify Fedora's signed source RPM, apply the patch, write the
+  # The real path short of COPR: verify Fedora's signed source RPM, apply the patches, write the
   # spec, build the SRPM. Catches a patch that no longer applies before a PR merges.
   srpm:
     runs-on: ubuntu-latest
@@ -24,7 +24,9 @@ jobs:
           set -euo pipefail
           srpm=$(./make-srpm.sh "$(./stable-version.sh)" out | tail -1)
           rpm -qp --qf '%{NVR}\n' "$srpm"
-          rpm -qpl "$srpm" | grep -qx '0001-backends-drm-send-FB_DAMAGE_CLIPS-for-composited-frames.patch'
+          for patch in [0-9][0-9][0-9][0-9]-*.patch; do
+            rpm -qpl "$srpm" | grep -qxF "$patch" || { echo "::error::$patch is not in $srpm"; exit 1; }
+          done
 
   shellcheck:
     runs-on: ubuntu-latest

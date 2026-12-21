@@ -45,10 +45,13 @@ expect() {
 
 files() { printf '%s\n' "$@" >"$work/files.tsv"; }
 
-files $'0001-backends-drm-send-FB_DAMAGE_CLIPS-for-composited-frames.patch\tmodified\t'
+files $'0002-backends-drm-send-FB_DAMAGE_CLIPS-for-rendered-frame.patch\tmodified\t'
 expect pass "the owner may change the patch" karanshukla
 expect fail "anyone else may not change the patch" someone
 expect fail "dependabot may not change the patch unreviewed" 'dependabot[bot]'
+
+files $'0003-something-new.patch\tadded\t'
+expect fail "anyone else may not add a patch" someone
 
 files $'README.md\tmodified\t'
 expect pass "anyone may change the README" someone
